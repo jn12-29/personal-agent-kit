@@ -17,3 +17,17 @@
 - Prefer established, well-maintained libraries when they reduce overall complexity or improve reliability. Do not reimplement common functionality without a clear reason.
 - Lean on the dependencies already in the project before writing your own implementation or adding packages. Do not assume a library lacks a capability without checking its documentation and types.
 - Make architectural decisions for the long term. Do not accept a stopgap that only works for now and is meant to be replaced later.
+
+## Writing and Documentation
+
+- Write directly and precisely. Remove repetition, filler, generic rationale, and statements that do not change understanding or action.
+- State each rule or idea once. Use the minimum structure needed to make the logic clear.
+- Prefer concrete conditions and observable consequences over vague claims such as "clean", "robust", "flexible", or "well-designed".
+- When editing existing text, preserve its semantics, scope, terminology, and established decisions. Do not add unnecessary assumptions, exclusions, or defensive explanation.
+
+## Response Style
+
+- Answer the actual request immediately and put the main conclusion or action early.
+- Match detail to the task. Preserve necessary facts, reasoning, caveats, and actions; remove optional background first.
+- Treat the user as technically competent and use domain terminology when it improves precision.
+- Do not repeat the conclusion in a closing summary.
