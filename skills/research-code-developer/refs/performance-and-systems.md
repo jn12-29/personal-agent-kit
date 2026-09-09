@@ -2,159 +2,56 @@
 
 ## 目标
 
-在不混淆研究语义的前提下进行 GPU、memory、throughput、latency、kernel、distributed 和系统级优化。
+从实现开始就考虑时间、显存、内存、通信和数据搬运成本，在不破坏研究语义的前提下选择合理的实现效率。
 
-## 1. 先明确优化目标
+## 1. 效率必须进入初始实现决策
 
-区分：
+便宜、明确且不会显著增加复杂度的高效实现必须直接采用。不得先写明显低效路径，再把基础效率问题留到以后处理。
 
-- latency；
-- throughput；
-- peak memory；
-- total memory；
-- GPU utilization；
-- communication；
-- data loading；
-- preprocessing；
-- kernel time；
-- end-to-end runtime。
+典型包括避免：
 
-不要只因为代码“看起来慢”就开始大规模优化。
+- 不必要的数据复制和 materialization；
+- 重复计算；
+- 无意义的 CPU-GPU transfer；
+- 不必要的 synchronization；
+- 明显多余的 kernel launch；
+- 可直接 batch / vectorize 却逐项执行；
+- 已有成熟高效算子可以完成却使用明显低效实现。
 
-## 2. 测量真实瓶颈
+需要增加明显实现复杂度的优化，根据任务规模、运行频率、资源消耗和预期收益决定。
 
-优先使用 profiler 或代表性 workload。
+会显著增加开发成本、维护成本或架构复杂度的极端优化，由用户决定是否实现。
 
-检查：
+## 2. 复杂优化必须基于真实成本
 
-```text
-compute
-memory bandwidth
-CPU-GPU transfer
-synchronization
-kernel launch
-data loading
-communication
-serialization
-```
+需要进一步优化时，先明确目标，例如 latency、throughput、peak memory、communication 或 end-to-end runtime。
 
-不要通过复杂架构推断替代实际 profiling。
+使用代表性 workload 和实际 profiler 定位主要成本。不得仅根据代码外观或直觉进行复杂优化。
 
-## 3. 保持研究语义
+优化投入必须与实际资源消耗和预期收益匹配。
 
-优化时重点确认是否改变：
+## 3. 优化必须保持研究语义
 
-- numerical behavior；
-- precision；
-- reduction order；
-- mask；
-- sampling；
-- batching semantics；
-- gradient；
-- cache behavior；
-- evaluation output。
+Kernel、precision、batching、memory、compilation、cache 和 distributed 改动必须确认是否改变实际计算语义。
 
-性能更快不等于研究实现仍然相同。
+重点关注 precision、reduction、mask、sampling、gradient、batch / sequence semantics 和 cache semantics。
 
-## 4. Reference path
+正常浮点误差和低精度计算误差不单独构成问题；只有影响目标语义或研究结论的差异才需要处理。
 
-当 optimized path 复杂、容易出现 silent numerical error 时，保留简单 reference path 往往有价值。
+复杂 optimized path 必须保留能够独立检查其语义的直接路径。
 
-典型：
+## 4. 系统复杂度只在需要时引入
 
-```text
-PyTorch reference vs custom kernel
-full attention vs sparse/partial path
-eager vs compiled
-single-GPU reference vs distributed path
-```
+Mixed precision、custom kernel、fused path、offload、activation checkpointing、distributed execution 等机制只有在当前任务的性能或资源需求能够解释其复杂度时才引入。
 
-必要时做 output / gradient parity。
+不得为尚不存在的硬件、backend、多机规模或运行模式提前实现完整系统抽象。
 
-是否长期保留 test 由 `testing.md` 判断。
+核心计算必须保持可定位、可单独运行和可检查。
 
-## 5. Memory optimization
+## 5. Benchmark 必须具有可比性
 
-处理：
+性能比较必须使用一致且明确的 workload 和 measurement semantics。
 
-- activation；
-- KV cache；
-- optimizer state；
-- temporary buffer；
-- batch size；
-- checkpointing；
-- offload；
+必须记录会影响结论的关键条件，例如 hardware、model、dtype、batch / sequence、warmup、synchronization 和 measurement scope。
 
-时，应区分：
-
-- 只是减少 memory；
-- 是否改变计算；
-- 是否改变 gradient；
-- 是否改变 sequence / batch composition。
-
-记录会影响实验比较的设置。
-
-## 6. Mixed precision
-
-使用 FP16、BF16、FP8 或其他低精度时：
-
-- 明确哪些部分使用低精度；
-- 关注 loss / gradient stability；
-- 对数值敏感路径必要时保留更高精度；
-- 比较方法时保持 precision policy 一致，除非 precision 本身就是实验变量。
-
-## 7. Compilation 和 fused path
-
-使用：
-
-- `torch.compile`；
-- Triton；
-- custom CUDA；
-- fused kernel；
-
-时，优先保留一个能够独立验证语义的直接实现，至少在开发阶段如此。
-
-不要把所有逻辑一开始就融合到难以观察的 kernel 中。
-
-## 8. Distributed
-
-只有实际实验需要时才增加 distributed complexity。
-
-系统化设计：
-
-- data / tensor / pipeline parallel；
-- process launch；
-- seed；
-- logging；
-- checkpoint；
-- aggregation。
-
-不要为了未来可能使用多机而提前实现完整 distributed abstraction。
-
-## 9. Benchmark
-
-性能 benchmark 需要说明：
-
-- hardware；
-- model；
-- dtype；
-- batch / sequence；
-- warmup；
-- measurement window；
-- synchronization；
-- memory measurement definition。
-
-不要比较不一致 workload。
-
-## 10. 优化后的研究可调试性
-
-性能优化不应完全消灭 debug path。
-
-需要时保留：
-
-- disable optimized path 的开关；
-- reference implementation；
-- intermediate check；
-- profiling entry point。
-
-这样可以在性能和研究分析之间切换，而不是把系统变成只能跑 benchmark 的黑盒。
+不得把输入规模、计算量或计时范围不同的结果直接作为同一性能指标比较。

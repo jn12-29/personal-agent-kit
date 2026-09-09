@@ -2,172 +2,58 @@
 
 ## 适用范围
 
-仅当任务要求从研究需求一路完成到实验运行、结果检查或分析时使用。
+仅用于需要从研究问题推进到实验运行、结果检查或分析的任务。局部代码修改不执行完整流程。
 
-普通局部代码修改不需要执行完整流程。
+## 1. 明确实验问题
 
-## 1. 明确研究问题
+开始前明确：
 
-先确认：
-
-- 要验证什么 hypothesis 或 claim；
-- baseline 是什么；
-- 哪些量是变化因素；
-- 哪些条件应保持一致；
-- 使用什么 metric；
+- 要验证的 hypothesis 或 claim；
+- baseline 和对比对象；
+- 实验变量与固定条件；
+- metric；
 - 什么结果能够回答当前问题。
 
-不要自行把“实现一个方法”扩展成新的研究方向。
+不得自行扩展研究问题。
 
-## 2. 阅读现有代码
+## 2. 理解并规划真实实验路径
 
-先找到实际执行路径：
+先找到现有代码中的真实执行路径，包括输入、方法执行、训练或推理、评估和结果输出。
 
-```text
-entry point
-config
-data loading
-model construction
-method implementation
-training / inference loop
-evaluation
-logging
-artifact output
-```
+优先沿已有路径扩展。存在多个 model、dataset、method、seed 或其他实验维度时，先明确实验组合、共享设置和结果比较关系。
 
-优先复用已有运行方式和抽象，不要先写一套平行 pipeline。
+先完成一条贯通真实输入、方法、评估和结果输出的最小完整实验路径，再加入其他组合。
 
-## 3. 设计实验结构
+架构设计读取 `research-architecture.md`。
 
-如果存在多个：
+## 3. 实现并验证可运行路径
 
-```text
-models × datasets × methods × seeds
-```
+实现必须保持实验语义与设计一致。现有结构无法支持当前实验时，在相关范围内重构。
 
-先整体规划接口、config 和结果格式。
+先用低成本方式确认真实路径能够正确执行，再进行正式实验。测试与验证策略读取 `testing.md`。
 
-先设计不等于一次实现全部实验基础设施。应先确定能够贯通真实输入、方法执行、评估和结果输出的最小可工作切片以及后续扩展位置，实现并验证这个切片后，再在保持可运行的前提下逐层加入其他组合。
+涉及性能或系统实现时读取 `performance-and-systems.md`。
 
-明确：
+## 4. 运行、比较和迭代实验
 
-- baseline；
-- new method；
-- ablation；
-- shared settings；
-- run matrix；
-- artifact location。
+正式实验必须使用能够回答当前研究问题的配置和规模。
 
-需要时读取 `research-architecture.md`。
+涉及比较时，baseline 与新方法必须使用一致的 evaluation semantics，研究设计明确要求的差异除外。
 
-## 4. 实现
+每轮实验都应能够对应到明确的实验条件和结果。发现异常时先判断实现、配置、数据和运行状态，再解释研究结果。
 
-保持研究概念和代码路径清楚。
+实验记录、checkpoint 和 artifact 读取 `logging-and-artifacts.md`。
 
-如果实现需要影响多个公共组件，可以在当前实验需求范围内做必要重构，不机械追求最小 diff。
+## 5. 分析和交付结果
 
-如果需要根据论文实现，读取 `paper-to-code.md`。
-
-## 5. 代码级验证
-
-先使用低成本验证：
-
-- import / syntax；
-- tiny input；
-- one batch；
-- one forward；
-- few training steps；
-- small dataset subset；
-- direct output inspection；
-- relevant runtime assertions。
-
-只有存在明确长期价值时才新增长期维护的 test。
-
-## 6. 建立 baseline
-
-如果任务涉及比较，确保 baseline 能以当前代码和当前环境正常运行，并留下：
-
-- config；
-- metric；
-- output；
-- 必要日志。
-
-不要在 new method 和 baseline 使用不同 evaluation semantics，除非研究设计明确要求。
-
-## 7. 运行实验
-
-根据资源和任务范围选择合理规模。
-
-正式运行前确认：
-
-- run config 已保存；
-- output path 明确；
-- checkpoint / cache 行为符合当前任务；
-- training/evaluation log 足以发现明显异常。
-
-不要因为有 GPU 就自动扩大 sweep。
-
-## 8. 监控
-
-运行中主要检查：
-
-- loss / metric 是否合理；
-- NaN / Inf；
-- gradient 是否异常；
-- throughput / memory 是否异常；
-- output 是否写到正确位置；
-- config / checkpoint 是否正确。
-
-不要把一次随机波动自动解释成实现 bug。
-
-## 9. 分析结果
-
-结果分析时区分：
+必须区分：
 
 - implementation behavior；
 - experimental observation；
 - scientific interpretation。
 
-例如：
+代码路径成功执行不证明方法有效，单次结果不证明稳定趋势。
 
-```text
-code path executes correctly
-```
+结果聚合、统计、table 和 figure 读取 `plotting-and-analysis.md`。
 
-不等于：
-
-```text
-method is effective
-```
-
-一次运行结果也不自动说明稳定趋势。
-
-## 10. 迭代
-
-如果实验用于比较具体改动，尽量让对比条件清楚。
-
-适合时采用：
-
-```text
-baseline
-→ one controlled change
-→ run
-→ inspect
-→ record
-```
-
-但如果研究问题本身要求多个联动变化，不要机械坚持“一次只能改一个变量”。
-
-## 11. 结果交付
-
-至少说明：
-
-- 实现了什么；
-- 运行了什么；
-- 使用了什么主要配置；
-- 得到了什么结果；
-- 哪些结果只是初步观察；
-- 哪些部分尚未验证；
-- 结果和 artifact 在哪里。
-
-不要把代码实现完成、实验运行完成和研究结论成立混为一个状态。
+交付时说明实际实现、运行条件、主要结果、尚未验证的内容和相关 artifact。
