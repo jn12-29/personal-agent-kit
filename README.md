@@ -26,6 +26,13 @@ The installer backs up existing targets as `.bak.<timestamp>` and links:
 - `~/.agents/skills` -> `<repo>/skills`
 - `<Codex home>/AGENTS.md` -> `<repo>/GLOBAL_AGENTS.md`
 - `~/.config/opencode/AGENTS.md` -> `<repo>/GLOBAL_AGENTS.md`
+- `~/.local/bin/notify` -> `<repo>/scripts/notify` (PowerShell: `notify.ps1`)
+
+Ensure `~/.local/bin` is on `PATH`. To enable notifications, create
+`~/.config/personal-agent-kit/notify-url` containing your full ntfy topic URL on one line
+(for example, `https://ntfy.sh/<random-topic>`), then subscribe to that topic in the ntfy app.
+Use `notify "Agent" "Needs your attention"`; priority is fixed to high. The active profile's
+`GLOBAL_AGENTS.md` defines when the agent should notify you.
 
 ## Switch Profiles
 

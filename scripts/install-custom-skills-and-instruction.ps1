@@ -235,6 +235,9 @@ Install-LinkOrCopy (Join-Path $repo "skills") (Join-Path $HOME ".agents/skills")
 Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $codexInstallDir "AGENTS.md")
 Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $HOME ".config/opencode/AGENTS.md")
 
+# Shared notification command; the destination URL stays in local configuration.
+Install-LinkOrCopy (Join-Path $repo "scripts/notify.ps1") (Join-Path $HOME ".local/bin/notify.ps1")
+
 Write-Output ""
 Write-Output "Done. To install config files with backup:"
 $configScript = Join-Path $repo "scripts/install-config.ps1"

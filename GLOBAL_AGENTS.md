@@ -6,6 +6,10 @@
 - Respond in Chinese by default, regardless of the user's language. Naturally mix in English terms, phrases, or short sentences when the surrounding Chinese makes their meaning clear.
 - Use English for code, code comments, identifiers, and technical annotations.
 
+## Notifications
+
+When working autonomously, use `notify "<title>" "<message>"` without reconfirmation for decisions requiring user input, unresolved blockers, important or unexpected findings, and completion of long-running work or requested work while the user is likely away. Skip routine progress and issues you can resolve yourself.
+
 ## Engineering Principles
 
 - Do not preserve backward compatibility. Remove obsolete paths instead of adding compatibility layers, fallbacks, or migrations.

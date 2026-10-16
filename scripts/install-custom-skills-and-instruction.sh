@@ -74,6 +74,9 @@ link "$REPO/skills" "$HOME/.agents/skills"
 link "$REPO/GLOBAL_AGENTS.md" "$CODEX_INSTALL_DIR/AGENTS.md"
 link "$REPO/GLOBAL_AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 
+# Shared notification command; the destination URL stays in local configuration.
+link "$REPO/scripts/notify" "$HOME/.local/bin/notify"
+
 echo
 echo "完成。config 可用脚本覆盖安装（会先备份已有文件）："
 echo "  bash \"$REPO/scripts/install-config.sh\""
