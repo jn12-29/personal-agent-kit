@@ -1,5 +1,6 @@
 # Local working state
 .work/
+/.local/
 .planning/
 
 # Python caches
