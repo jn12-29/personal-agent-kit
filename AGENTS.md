@@ -18,7 +18,7 @@ Project-specific instructions for maintaining this repository.
 - `AGENTS.md` is only for this repository's project-level operating guidance.
 - `skills/` contains branch-specific installable custom skills. It has no loadable skill directories on `main`; on profile branches, each skill directory owns its own `SKILL.md` and any optional `agents/`, `references/`, `scripts/`, or assets.
 - `config/` contains example Codex and OpenCode config files.
-- `scripts/` owns install and link behavior and the shared `notify` command.
+- `scripts/` owns install and link behavior, the shared `notify` command, and `configure-notify` for setting its URL.
 - The notification URL lives in `~/.config/personal-agent-kit/notify-url`, outside the repository.
   Keep the Bash and PowerShell commands consistent: `notify "<title>" "<message>"`, fixed high priority.
 

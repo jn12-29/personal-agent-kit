@@ -76,6 +76,7 @@ link "$REPO/GLOBAL_AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 
 # Shared notification command; the destination URL stays in local configuration.
 link "$REPO/scripts/notify" "$HOME/.local/bin/notify"
+link "$REPO/scripts/configure-notify" "$HOME/.local/bin/configure-notify"
 
 echo
 echo "完成。config 可用脚本覆盖安装（会先备份已有文件）："

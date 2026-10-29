@@ -237,6 +237,7 @@ Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $HOME ".confi
 
 # Shared notification command; the destination URL stays in local configuration.
 Install-LinkOrCopy (Join-Path $repo "scripts/notify.ps1") (Join-Path $HOME ".local/bin/notify.ps1")
+Install-LinkOrCopy (Join-Path $repo "scripts/configure-notify.ps1") (Join-Path $HOME ".local/bin/configure-notify.ps1")
 
 Write-Output ""
 Write-Output "Done. To install config files with backup:"
