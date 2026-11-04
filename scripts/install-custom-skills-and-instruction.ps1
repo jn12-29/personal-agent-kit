@@ -103,7 +103,7 @@ function Request-Confirmation {
         try {
             $answer = Read-Host "$Question [y/N]"
         } catch {
-            Write-Output "Fallback requires confirmation, but interactive input is unavailable."
+            Write-Host "Fallback requires confirmation, but interactive input is unavailable."
             return $false
         }
 
@@ -113,7 +113,7 @@ function Request-Confirmation {
             "" { return $false }
             "n" { return $false }
             "no" { return $false }
-            default { Write-Output "Please answer y or n." }
+            default { Write-Host "Please answer y or n." }
         }
     }
 }
