@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+notify_url="${1:-}"
+if [ -z "$notify_url" ]; then
+  read -r -p 'ntfy topic URL: ' notify_url
+fi
+if [ -z "$notify_url" ]; then
+  echo 'A topic URL is required.' >&2
+  exit 1
+fi
+
+config_dir="$HOME/.config/personal-agent-kit"
+mkdir -p "$config_dir"
+umask 077
+printf '%s\n' "$notify_url" > "$config_dir/notify-url"
+chmod 600 "$config_dir/notify-url"
+echo "Notification URL saved to $config_dir/notify-url"

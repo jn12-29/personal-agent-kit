@@ -7,6 +7,11 @@ $repo = if ($env:AGENT_KIT_DIR) {
 } else {
     [System.IO.Path]::GetFullPath((Join-Path $scriptDir ".."))
 }
+$codexInstallDir = if ($env:CODEX_HOME) {
+    $env:CODEX_HOME
+} else {
+    Join-Path $HOME ".codex"
+}
 
 function Resolve-FullPath {
     param(
@@ -98,7 +103,7 @@ function Request-Confirmation {
         try {
             $answer = Read-Host "$Question [y/N]"
         } catch {
-            Write-Output "Fallback requires confirmation, but interactive input is unavailable."
+            Write-Host "Fallback requires confirmation, but interactive input is unavailable."
             return $false
         }
 
@@ -108,7 +113,7 @@ function Request-Confirmation {
             "" { return $false }
             "n" { return $false }
             "no" { return $false }
-            default { Write-Output "Please answer y or n." }
+            default { Write-Host "Please answer y or n." }
         }
     }
 }
@@ -223,14 +228,14 @@ function Install-LinkOrCopy {
     }
 }
 
-# Codex and OpenCode share the skills source at $repo/skills.
 Install-LinkOrCopy (Join-Path $repo "skills") (Join-Path $HOME ".agents/skills")
+Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $codexInstallDir "AGENTS.md")
 
-# GLOBAL_AGENTS.md is installed into the supported tools' global instruction paths.
-Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $HOME ".codex/AGENTS.md")
-Install-LinkOrCopy (Join-Path $repo "GLOBAL_AGENTS.md") (Join-Path $HOME ".config/opencode/AGENTS.md")
+# Shared notification command; the destination URL stays in local configuration.
+Install-LinkOrCopy (Join-Path $repo "scripts/notify.ps1") (Join-Path $HOME ".local/bin/notify.ps1")
+Install-LinkOrCopy (Join-Path $repo "scripts/configure-notify.ps1") (Join-Path $HOME ".local/bin/configure-notify.ps1")
 
 Write-Output ""
-Write-Output "Done. To install config files with backup:"
+Write-Output "Done. To back up and replace the Codex configuration, run"
 $configScript = Join-Path $repo "scripts/install-config.ps1"
 Write-Output "  powershell -ExecutionPolicy Bypass -File `"$configScript`""

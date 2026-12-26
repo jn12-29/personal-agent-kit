@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+notify_title="${1:-Agent}"
+notify_message="${2:-Needs your attention}"
+notify_url="$(cat "$HOME/.config/personal-agent-kit/notify-url")"
+
+printf '%s' "$notify_message" | curl -fsS \
+  --connect-timeout 5 --max-time 15 \
+  -H "Title: $notify_title" \
+  -H 'Priority: high' \
+  --data-binary @- \
+  "$notify_url" >/dev/null

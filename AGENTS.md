@@ -17,8 +17,10 @@ Project-specific instructions for maintaining this repository.
 - `GLOBAL_AGENTS.md` is the branch-specific source file for shared global agent instructions.
 - `AGENTS.md` is only for this repository's project-level operating guidance.
 - `skills/` contains branch-specific installable custom skills. It has no loadable skill directories on `main`; on profile branches, each skill directory owns its own `SKILL.md` and any optional `agents/`, `references/`, `scripts/`, or assets.
-- `config/` contains example Codex and OpenCode config files.
-- `scripts/` owns install and link behavior.
+- `config/` contains the example Codex configuration, `config.toml`.
+- `scripts/` owns install and link behavior, the shared `notify` command, and `configure-notify` for setting its URL.
+- The notification URL lives in `~/.config/personal-agent-kit/notify-url`, outside the repository.
+  Keep the Bash and PowerShell commands consistent: `notify "<title>" "<message>"`, fixed high priority.
 
 ## Maintenance Rules
 
