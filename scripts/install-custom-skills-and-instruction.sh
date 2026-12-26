@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Link personal-agent-kit skills and GLOBAL_AGENTS.md into Codex and OpenCode load paths.
 # Config is handled separately by scripts/install-config.sh.
 set -euo pipefail
 
@@ -67,17 +66,13 @@ link() {
   return 1
 }
 
-# Codex and OpenCode share the skills source at $REPO/skills.
 link "$REPO/skills" "$HOME/.agents/skills"
-
-# GLOBAL_AGENTS.md is installed into the supported tools' global instruction paths.
 link "$REPO/GLOBAL_AGENTS.md" "$CODEX_INSTALL_DIR/AGENTS.md"
-link "$REPO/GLOBAL_AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 
 # Shared notification command; the destination URL stays in local configuration.
 link "$REPO/scripts/notify" "$HOME/.local/bin/notify"
 link "$REPO/scripts/configure-notify" "$HOME/.local/bin/configure-notify"
 
 echo
-echo "完成。config 可用脚本覆盖安装（会先备份已有文件）："
+echo "Done. To back up and replace the Codex configuration, run"
 echo "  bash \"$REPO/scripts/install-config.sh\""

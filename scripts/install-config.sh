@@ -19,4 +19,3 @@ copy_config() {
 }
 
 copy_config "$REPO/config/config.toml" "$CODEX_INSTALL_DIR/config.toml"
-copy_config "$REPO/config/opencode.json" "$HOME/.config/opencode/opencode.json"

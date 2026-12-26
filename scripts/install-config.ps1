@@ -42,4 +42,3 @@ function Copy-Config {
 }
 
 Copy-Config (Join-Path $repo "config/config.toml") (Join-Path $codexInstallDir "config.toml")
-Copy-Config (Join-Path $repo "config/opencode.json") (Join-Path $HOME ".config/opencode/opencode.json")
