@@ -1,0 +1,61 @@
+{
+  "$schema": "https://agy-powerline.com/schema/v1.json",
+  "theme": "dark-aurora",
+  "emojis": true,
+  "ascii": false,
+  "color": "auto",
+  "layout": "lines",
+  "language": "en",
+  "pacing": true,
+  "minimalist": false,
+  "compactLabels": false,
+  "tightPills": false,
+  "rowGap": false,
+  "alignment": "left",
+  "overflow": "fit",
+  "log": true,
+  "resetFormat": "countdown",
+  "quotaMode": "remaining",
+  "zeroFiveHourWhenWeeklyEmpty": false,
+  "clock": {
+    "hour12": null,
+    "timeZone": "",
+    "locale": ""
+  },
+  "thresholds": {
+    "quotaWarn": 30,
+    "quotaCrit": 10,
+    "contextWarn": 70,
+    "contextCrit": 90,
+    "blink": false
+  },
+  "alerts": {
+    "style": "background"
+  },
+  "powerline": {
+    "enabled": true,
+    "separators": ["E0B4"],
+    "separatorInvert": [false],
+    "startCaps": ["E0B6"],
+    "endCaps": ["E0B4"]
+  },
+  "widgets": [
+    { "id": "agentState" },
+    { "id": "tasks" },
+    { "id": "model" },
+    { "id": "separator" },
+    { "id": "project" },
+    { "id": "git" },
+    { "id": "lineBreak" },
+    { "id": "context" },
+    { "id": "totalTokens", "split": true },
+    { "id": "cacheHit" },
+    { "id": "mode" },
+    { "id": "lineBreak" },
+    { "id": "fiveHourBar" },
+    { "id": "fiveHourReset" },
+    { "id": "separator" },
+    { "id": "weeklyBar" },
+    { "id": "weeklyReset" }
+  ]
+}

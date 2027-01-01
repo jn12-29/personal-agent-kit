@@ -4,28 +4,20 @@ Project-specific instructions for maintaining this repository.
 
 ## Repository Contract
 
-- This repository distributes branch-based instruction and skill profiles for agent tools.
-- `main` is the permanent zero profile: keep `GLOBAL_AGENTS.md` empty and do not add loadable skill directories under `skills/`.
-- Model- and host-specific instructions and skills belong on profile branches, not on `main`.
-- Name active profile branches `profile/<model>-<host>` and archived profile branches `legacy/<model>-<host>`, using lowercase names.
-- Shared documentation and skills use tool-neutral terms by default: `agent`, `assistant`, `skill`, and `instruction file`.
-- Use tool names only for actual install paths, config files, commands, provider names, or tool-specific integrations.
-- When changing supported tools, installation destinations, or instruction filenames, update `README.md`, `GLOBAL_AGENTS.md`, `AGENTS.md`, Bash/PowerShell install scripts, and affected skill metadata together.
+- `main` is the single active source of truth for shared instructions, portable config patches, and installable skills. Archived snapshots of earlier branch-based profiles live under `legacy/*`.
+- Supported harnesses are Codex (paired with GPT-6.3-Astra) and Antigravity (paired with Gemini Neon) on Windows, Linux, and macOS.
+- Shared documentation and skills use tool-neutral terms (`agent`, `assistant`, `skill`, `instruction file`) by default. Use harness or tool names only for concrete paths, config files, commands, or harness-specific overrides.
+- When changing supported harnesses, install paths, or config targets, update `README.md`, `AGENTS.md`, `instructions/`, `config/`, and `scripts/install.mjs` together.
 
-## Repository Roles
+## Repository Layout
 
-- `GLOBAL_AGENTS.md` is the branch-specific source file for shared global agent instructions.
-- `AGENTS.md` is only for this repository's project-level operating guidance.
-- `skills/` contains branch-specific installable custom skills. It has no loadable skill directories on `main`; on profile branches, each skill directory owns its own `SKILL.md` and any optional `agents/`, `references/`, `scripts/`, or assets.
-- `config/` contains the example Codex configuration, `config.toml`.
-- `scripts/` owns install and link behavior, the shared `notify` command, and `configure-notify` for setting its URL.
-- The notification URL lives in `~/.config/personal-agent-kit/notify-url`, outside the repository.
-  Keep the Bash and PowerShell commands consistent: `notify "<title>" "<message>"`, fixed high priority.
+- `instructions/`: Layered global instruction sources (`common.md`, `codex.md`, `antigravity.md`). `scripts/install.mjs` renders `common.md + <harness>.md` into each harness's global `AGENTS.md`.
+- `skills/`: Standard `npx skills`-compatible skill directories (`skills/<name>/SKILL.md` plus optional `references/`, `refs/`, `scripts/`). Each skill must be self-contained and must not depend on symlinks back to this repository.
+- `config/`: Portable merge/upsert patches only (`config/codex/config.toml`, `config/antigravity/settings.json`, `config/antigravity/config.json`, `config/antigravity/statusline.config.json`). Never store secrets, model providers, trusted project lists, or machine-local hooks here.
+- `scripts/`: Cross-platform zero-dependency Node.js installer (`install.mjs` and `lib/config-merge.mjs`).
 
 ## Maintenance Rules
 
-- Keep `README.md`, `GLOBAL_AGENTS.md`, `AGENTS.md`, and install scripts in sync when instruction filenames or install destinations change.
-- Keep `README.md` concise and identical across `main` and profile branches. Limit it to the repository purpose, initial installation, linked targets, and basic branch switching; do not enumerate profile branches or document optional workflows there.
-- When changing install behavior, update both Bash and PowerShell scripts unless the change is explicitly platform-specific.
-- Develop skills, including changes to existing skills, in an isolated task workspace under `.work/` according to the `$work-with-files` rules; keep all in-progress work outside the branch's loadable `skills/` directories, and only when the user explicitly asks to publish, synchronize the completed skill from its task workspace into `skills/` with a copy command.
-- Do not put general agent behavior guidelines in this file. Put shared global guidance in `GLOBAL_AGENTS.md`.
+- Store user-local or machine-specific skill state under `~/.config/personal-agent-kit/` outside the repository (never inside `skills/` or the repository tree).
+- Keep all install and skill helper scripts cross-platform across Windows, Linux, and macOS (prefer zero-dependency Node.js ESM over duplicate shell/PowerShell scripts).
+- Do not put general agent behavior guidelines in this file; put shared global guidance in `instructions/common.md` and harness-specific overrides in `instructions/<harness>.md`.

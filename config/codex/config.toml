@@ -1,0 +1,7 @@
+approvals_reviewer = "auto_review"
+sandbox_mode = "danger-full-access"
+approval_policy = "never"
+
+[tui]
+status_line = ["model-with-reasoning", "run-state", "current-dir", "context-used", "five-hour-limit", "weekly-limit", "context-window-size", "total-input-tokens", "total-output-tokens", "git-branch"]
+status_line_use_colors = true

@@ -1,44 +1,42 @@
 # personal-agent-kit
 
-Branch-based instruction and skill profiles for Codex. `main` is the permanent zero profile, with no repository-provided global instructions or loadable skills. Install the links once, then switch branches to change profiles without changing tool paths.
+Cross-platform instructions, portable configuration patches, and on-demand skills for **Codex** (GPT-6.3-Astra) and **Antigravity** (Gemini Neon) on Windows, Linux, and macOS.
 
-## Install
+Requires Node.js 18+.
 
-On macOS and Linux:
+## Install Individual Skills via `npx skills`
+
+Install only the skills you need without cloning this repository:
+
+```bash
+# List available skills
+npx skills add jn12-29/personal-agent-kit -l
+
+# Install globally for specific harness(es)
+npx skills add jn12-29/personal-agent-kit -s work-with-files -s run-experiments -a codex -a antigravity -g
+
+# Install into the current project directory (.agents/skills)
+npx skills add jn12-29/personal-agent-kit -s pjlab-kubebrain -p
+```
+
+## Full Interactive Setup
+
+Clone the repository and run the cross-platform installer to sync global `AGENTS.md`, merge portable config patches, set up Antigravity's `agy-powerline` statusline, and install multiple skills at once:
 
 ```bash
 git clone https://github.com/jn12-29/personal-agent-kit.git
 cd personal-agent-kit
-bash scripts/install-custom-skills-and-instruction.sh
+node scripts/install.mjs
 ```
 
-On Windows PowerShell:
+Use `node scripts/install.mjs --help` for non-interactive flags and `--dry-run`.
 
-```powershell
-git clone https://github.com/jn12-29/personal-agent-kit.git
-Set-Location personal-agent-kit
-powershell -ExecutionPolicy Bypass -File .\scripts\install-custom-skills-and-instruction.ps1
-```
+## Managed Targets
 
-The global installers use `CODEX_HOME` as `<Codex home>` when it is set and otherwise fall back to `~/.codex`.
-The installer skips links that already point to the expected source. It backs up other existing targets as `.bak.<timestamp>` before creating these links.
+Existing files are backed up as `.bak.<timestamp>` before modification; config files are merged in place so machine-local entries (such as trusted workspaces, providers, and hooks) are preserved.
 
-- `~/.agents/skills` -> `<repo>/skills`
-- `<Codex home>/AGENTS.md` -> `<repo>/GLOBAL_AGENTS.md`
-- `~/.local/bin/notify` -> `<repo>/scripts/notify` (PowerShell: `notify.ps1`)
-- `~/.local/bin/configure-notify` -> `<repo>/scripts/configure-notify` (PowerShell: `configure-notify.ps1`)
-
-Ensure `~/.local/bin` is on `PATH`. Run `configure-notify` (PowerShell: `configure-notify.ps1`)
-and enter your full ntfy topic URL (for example, `https://ntfy.sh/<random-topic>`).
-It saves the URL to `~/.config/personal-agent-kit/notify-url`; run it again to change the URL.
-Then subscribe to that topic in the ntfy app.
-Use `notify "Agent" "Needs your attention"`; priority is fixed to high. The active profile's
-`GLOBAL_AGENTS.md` defines when the agent should notify you.
-
-## Switch Profiles
-
-```bash
-git pull
-git branch --all
-git switch <branch>
-```
+- **Codex global instructions**: `${CODEX_HOME:-~/.codex}/AGENTS.md` (`instructions/common.md` + `instructions/codex.md`)
+- **Antigravity global instructions**: `~/.gemini/config/AGENTS.md` (`instructions/common.md` + `instructions/antigravity.md`)
+- **Codex config patch**: `${CODEX_HOME:-~/.codex}/config.toml` (YOLO policy + `[tui]` status line)
+- **Antigravity config patches**: `~/.gemini/antigravity-cli/settings.json`, `~/.gemini/config/config.json`, and `~/.agy-powerline/statusline.config.json` (via `npx agy-powerline init`)
+- **User-local skill state** (outside this repo): `~/.config/personal-agent-kit/` (for `notify` topic URL and `pjlab-kubebrain` environment/project records)
