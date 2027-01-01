@@ -32,7 +32,7 @@ Keep deployment and project information outside this skill, in the user-local `~
 
 Use the task's project instructions to locate any additional project-owned records. If a required setting or authorization is missing, resolve it before the operation. These records describe their stated scope; live quota, capacity, and job progress come from relevant live queries.
 
-When recording new information, keep reusable CLI/API methods here, environment facts and user policy in `environment.md`, project artifacts and validation in the project record, and per-run state in the experiment task report. Reuse established findings unless a change or failure invalidates them.
+When recording new information, keep reusable CLI/API methods in the source skill repository rather than editing an installed copy, environment facts and user policy in `environment.md`, project artifacts and validation in the project record, and per-run state in the experiment task report. Reuse established findings unless a change or failure invalidates them.
 
 ## Execution constraints
 

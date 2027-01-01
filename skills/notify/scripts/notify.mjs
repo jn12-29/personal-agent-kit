@@ -6,6 +6,9 @@ import path from "node:path";
 const urlFile = path.join(os.homedir(), ".config", "personal-agent-kit", "notify-url");
 const title = (process.argv[2] || "Agent").replace(/[\r\n]+/g, " ").trim();
 const message = process.argv[3] || "Needs your attention";
+const encodedTitle = /[^\x20-\x7E]/.test(title)
+  ? `=?UTF-8?B?${Buffer.from(title, "utf8").toString("base64")}?=`
+  : title;
 
 if (!fs.existsSync(urlFile)) {
   console.error(`Notification URL not configured: ${urlFile}`);
@@ -24,7 +27,7 @@ try {
   const response = await fetch(topicUrl, {
     method: "POST",
     headers: {
-      Title: title,
+      Title: encodedTitle,
       Priority: "high",
       "Content-Type": "text/plain; charset=utf-8",
     },
