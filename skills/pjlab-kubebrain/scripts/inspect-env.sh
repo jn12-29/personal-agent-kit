@@ -13,7 +13,7 @@ run() {
 show_env() {
   local name
   for name in "$@"; do
-    if [[ -v $name ]]; then
+    if [[ ${!name+x} ]]; then
       printf '%s=%s\n' "$name" "${!name}"
     fi
   done
@@ -33,8 +33,18 @@ show_env CUDA_VISIBLE_DEVICES NVIDIA_VISIBLE_DEVICES NVIDIA_DRIVER_CAPABILITIES
 run nvidia-smi
 
 section "proxies"
-show_env http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY \
-  | sed -E 's#([[:alpha:]][[:alnum:]+.-]*://)[^/]*@#\1***@#g'
+for name in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+  [[ ${!name+x} ]] || continue
+  value=${!name}
+  if [[ $value == *@* ]]; then
+    scheme=
+    if [[ $value =~ ^[[:alpha:]][[:alnum:]+.-]*:// ]]; then
+      scheme=${BASH_REMATCH[0]}
+    fi
+    value="${scheme}***@${value##*@}"
+  fi
+  printf '%s=%s\n' "$name" "$value"
+done
 
 section "storage"
 # Omit backing sources and mount options from the reusable report.

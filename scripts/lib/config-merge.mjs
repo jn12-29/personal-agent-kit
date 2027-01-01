@@ -1,13 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-
-export function formatTimestamp(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
-    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  );
-}
+import { parse, TomlDocument } from "@decimalturn/toml-patch";
 
 export function stripHtmlComments(markdown) {
   return markdown.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -19,163 +12,59 @@ export function renderInstructions(commonText, harnessText, harnessName) {
   return `${header}\n\n${parts.join("\n\n")}\n`;
 }
 
-export function deepMergeJson(target, patch) {
-  if (!isPlainObject(target) || !isPlainObject(patch)) {
-    return structuredClone(patch);
-  }
-  const result = { ...target };
-  for (const [key, value] of Object.entries(patch)) {
-    if (isPlainObject(value) && isPlainObject(result[key])) {
-      result[key] = deepMergeJson(result[key], value);
-    } else {
-      result[key] = structuredClone(value);
-    }
+export function isTable(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+}
+
+// Arrays and scalar values replace the corresponding setting, including a table.
+export function mergeSettings(current, changes) {
+  if (!isTable(current) || !isTable(changes)) return changes;
+  const result = { ...current };
+  for (const [key, value] of Object.entries(changes)) {
+    result[key] = mergeSettings(current[key], value);
   }
   return result;
 }
 
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-// Keep multiline values together without reformatting unrelated settings.
-function* tomlStatements(text) {
-  const source = text.replace(/\r\n/g, "\n");
-  const tokens = /"""(?:\\[\s\S]|(?!""")[^\\])*"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|[\[\]\n]/g;
-  let depth = 0;
-  let start = 0;
-  for (const match of source.matchAll(tokens)) {
-    const [token] = match;
-    if (token === "[") depth++;
-    if (token === "]") depth--;
-    if (token === "\n" && depth === 0) {
-      yield source.slice(start, match.index);
-      start = match.index + 1;
-    }
-  }
-  if (start < source.length) yield source.slice(start);
-}
-
-const tableHeader = /^\[(.+?)\]\s*(?:#.*)?$/;
-
-export function parseTomlPatch(patchText) {
-  const root = new Map();
-  const sections = new Map();
-  let current = root;
-
-  for (const rawLine of tomlStatements(patchText)) {
-    const trimmed = rawLine.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-
-    const sectionMatch = trimmed.match(tableHeader);
-    if (sectionMatch) {
-      const name = sectionMatch[1].trim();
-      if (!sections.has(name)) sections.set(name, new Map());
-      current = sections.get(name);
-      continue;
-    }
-
-    const keyMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*=/);
-    if (keyMatch) {
-      current.set(keyMatch[1], rawLine);
-    }
-  }
-
-  return { root, sections };
-}
-
 export function mergeTomlPatch(existingText, patchText) {
-  const { root, sections } = parseTomlPatch(patchText);
-  if (!existingText.trim()) {
-    return `${patchText.replace(/\r\n/g, "\n").trimEnd()}\n`;
-  }
-
-  const out = [];
-  const appliedRoot = new Set();
-  const appliedSections = new Map();
-  const seenSections = new Set();
-  let currentSection = "";
-
-  const flushPending = (sectionName) => {
-    const entries = sectionName === "" ? root : sections.get(sectionName);
-    if (!entries) return;
-    const applied = sectionName === "" ? appliedRoot : appliedSections.get(sectionName);
-    const missing = [...entries.entries()].filter(([k]) => !applied?.has(k));
-    if (missing.length === 0) return;
-    let insertAt = out.length;
-    while (insertAt > 0 && out[insertAt - 1].trim() === "") insertAt--;
-    out.splice(insertAt, 0, ...missing.map(([, line]) => line));
-    for (const [k] of missing) applied?.add(k);
-  };
-
-  for (const line of tomlStatements(existingText)) {
-    const trimmed = line.trim();
-    const sectionMatch = trimmed.match(tableHeader);
-    if (sectionMatch) {
-      flushPending(currentSection);
-      currentSection = sectionMatch[1].trim();
-      seenSections.add(currentSection);
-      if (!appliedSections.has(currentSection)) appliedSections.set(currentSection, new Set());
-      out.push(line);
-      continue;
-    }
-
-    const keyMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*=/);
-    const activePatch = currentSection === "" ? root : sections.get(currentSection);
-    if (keyMatch && activePatch?.has(keyMatch[1])) {
-      const key = keyMatch[1];
-      out.push(activePatch.get(key));
-      if (currentSection === "") appliedRoot.add(key);
-      else appliedSections.get(currentSection).add(key);
-      continue;
-    }
-
-    out.push(line);
-  }
-
-  flushPending(currentSection);
-
-  for (const [sectionName, entries] of sections.entries()) {
-    if (seenSections.has(sectionName)) continue;
-    if (out.length > 0 && out[out.length - 1].trim() !== "") out.push("");
-    out.push(`[${sectionName}]`);
-    for (const line of entries.values()) out.push(line);
-  }
-
-  return `${out.join("\n").replace(/\n+$/, "")}\n`;
+  const changes = parse(patchText);
+  if (!existingText.trim()) return patchText;
+  const document = new TomlDocument(existingText);
+  document.patch(mergeSettings(document.toJsObject, changes));
+  return document.toTomlString;
 }
 
-export function writeFileWithBackup(targetPath, content, { dryRun = false } = {}) {
-  let exists = false;
-  let isSymlink = false;
-  try {
-    const stat = fs.lstatSync(targetPath);
-    exists = true;
-    isSymlink = stat.isSymbolicLink();
-  } catch {
-    exists = false;
+export function backupName(target) {
+  const prefix = target + ".bak." + new Date().toISOString().replace(/\D/g, "");
+  let candidate = prefix;
+  for (let i = 1; fs.lstatSync(candidate, { throwIfNoEntry: false }); i++) {
+    candidate = prefix + "." + i;
   }
+  return candidate;
+}
 
-  if (exists && !isSymlink) {
-    const current = fs.readFileSync(targetPath, "utf8");
-    if (current === content) {
-      return { status: "unchanged", targetPath };
-    }
+export function writeFileWithBackup(target, content, dryRun) {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (stat?.isFile() && fs.readFileSync(target, "utf8") === content) {
+    console.log("[unchanged]", target);
+    return;
   }
-
-  let backupPath = null;
-  if (exists) {
-    backupPath = `${targetPath}.bak.${formatTimestamp()}`;
-  }
-
+  const backup = stat && backupName(target);
+  const action = stat ? "update" : "create";
   if (dryRun) {
-    return { status: exists ? "would-update" : "would-create", targetPath, backupPath };
+    console.log("[would-" + action + "]", target);
+    return;
   }
 
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  if (backupPath) {
-    fs.renameSync(targetPath, backupPath);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const mode = stat?.isFile() ? stat.mode & 0o777 : 0o600;
+  if (backup) fs.renameSync(target, backup);
+  try {
+    fs.writeFileSync(target, content, { mode, flag: "wx" });
+    if (process.platform !== "win32") fs.chmodSync(target, mode);
+  } catch (error) {
+    if (backup) fs.renameSync(backup, target);
+    throw error;
   }
-  fs.writeFileSync(targetPath, content, "utf8");
-  return { status: exists ? "updated" : "created", targetPath, backupPath };
+  console.log("[" + action + "d]", target, backup ? "(backup: " + backup + ")" : "");
 }

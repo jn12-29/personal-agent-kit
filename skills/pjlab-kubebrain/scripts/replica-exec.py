@@ -11,16 +11,11 @@ from kubernetes.stream import ws_client
 
 
 def forward_output(session):
-    sys.stdout.write(session.read_stdout())
+    sys.stdout.write(session.read_stdout(timeout=0))
     sys.stdout.flush()
-    sys.stderr.write(session.read_stderr())
+    sys.stderr.write(session.read_stderr(timeout=0))
     sys.stderr.flush()
-    status = session.read_channel(ws_client.ERROR_CHANNEL)
-    # Separate channel reads leave the SDK's duplicate merged buffer intact.
-    # Clear only that buffer; read_all() would also discard unread channels.
-    session._all.seek(0)
-    session._all.truncate(0)
-    return status
+    return session.read_channel(ws_client.ERROR_CHANNEL, timeout=0)
 
 
 def remote_exit_code(status_data):
@@ -74,6 +69,7 @@ def main():
         headers={"authorization": configuration.get_basic_auth_token()},
         query_params=query,
         _preload_content=False,
+        capture_all=False,
         _request_timeout=args.timeout,
     )
     deadline = time.monotonic() + args.timeout
@@ -91,7 +87,7 @@ def main():
             status_data += forward_output(session)
         status_data += forward_output(session)
     finally:
-        session.close()
+        session.close(timeout=0)
     return remote_exit_code(status_data)
 
 

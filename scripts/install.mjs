@@ -5,29 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import {
-  deepMergeJson,
-  formatTimestamp,
-  mergeTomlPatch,
-  renderInstructions,
-  writeFileWithBackup,
-} from "./lib/config-merge.mjs";
+import { parseArgs } from "node:util";
+import { isTable, mergeSettings, mergeTomlPatch, renderInstructions, writeFileWithBackup } from "./lib/config-merge.mjs";
+import { prepareSkillInstall } from "./lib/skills.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_DIR = path.resolve(__dirname, "..");
+const REPO_DIR = path.resolve(import.meta.dirname, "..");
 const HOME_DIR = os.homedir();
-
-function codexHome() {
-  return process.env.CODEX_HOME || path.join(HOME_DIR, ".codex");
-}
-
-function antigravityConfigDir() {
-  return path.join(HOME_DIR, ".gemini", "config");
-}
-
-function antigravityCliDir() {
-  return path.join(HOME_DIR, ".gemini", "antigravity-cli");
-}
+const CODEX_HOME = process.env.CODEX_HOME || path.join(HOME_DIR, ".codex");
+const AGY_CONFIG = path.join(HOME_DIR, ".gemini", "config");
+const AGY_SETTINGS = path.join(HOME_DIR, ".gemini", "antigravity-cli", "settings.json");
+const POWERLINE_HOME = process.env.AGY_POWERLINE_HOME || path.join(HOME_DIR, ".agy-powerline");
+const HARNESSES = ["codex", "antigravity"];
 
 function discoverSkills() {
   const skillsRoot = path.join(REPO_DIR, "skills");
@@ -39,35 +27,55 @@ function discoverSkills() {
     .sort();
 }
 
-function parseArgs(argv) {
-  const opts = {
-    help: false,
-    dryRun: false,
-    all: false,
-    harnesses: null,
-    instructions: false,
-    config: false,
-    appearance: false,
-    skills: null,
-    scope: "global",
-    projectDir: process.cwd(),
-  };
+function parseOptions(availableSkills) {
+  const { values } = parseArgs({
+    options: {
+      help: { type: "boolean", short: "h" },
+      "dry-run": { type: "boolean" },
+      all: { type: "boolean" },
+      instructions: { type: "boolean" },
+      config: { type: "boolean" },
+      appearance: { type: "boolean" },
+      harness: { type: "string" },
+      skills: { type: "string" },
+      scope: { type: "string" },
+      "project-dir": { type: "string" },
+    },
+  });
+  if (values.help) return { help: true };
 
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "-h" || arg === "--help") opts.help = true;
-    else if (arg === "--dry-run") opts.dryRun = true;
-    else if (arg === "--all") opts.all = true;
-    else if (arg === "--instructions") opts.instructions = true;
-    else if (arg === "--config") opts.config = true;
-    else if (arg === "--appearance") opts.appearance = true;
-    else if (arg === "--harness") opts.harnesses = argv[++i]?.split(",").map((s) => s.trim()).filter(Boolean) || [];
-    else if (arg === "--skills") opts.skills = argv[++i]?.split(",").map((s) => s.trim()).filter(Boolean) || [];
-    else if (arg === "--scope") opts.scope = argv[++i] || "global";
-    else if (arg === "--project-dir") opts.projectDir = path.resolve(argv[++i] || process.cwd());
-    else throw new Error(`Unknown argument: ${arg}`);
+  function selection(name, choices) {
+    const items = values[name].split(",").map((item) => item.trim());
+    for (const item of items) {
+      if (!choices.includes(item)) throw new Error("Invalid --" + name + " value: " + JSON.stringify(item));
+    }
+    return [...new Set(items)];
   }
-  return opts;
+
+  const harnesses = values.harness === undefined ? HARNESSES : selection("harness", HARNESSES);
+  const scope = values.scope ?? "global";
+  if (!["global", "project"].includes(scope)) throw new Error("--scope must be global or project");
+  if (values["project-dir"] !== undefined && (!values["project-dir"].trim() || scope !== "project")) {
+    throw new Error("--project-dir requires a non-empty path and --scope project");
+  }
+  if (values.appearance && !harnesses.includes("antigravity")) {
+    throw new Error("--appearance requires Antigravity");
+  }
+  if (values.all && values.skills !== undefined) throw new Error("Use --all or --skills, not both");
+  if (!values.all && values.skills === undefined && values.scope !== undefined) {
+    throw new Error("--scope requires --skills or --all");
+  }
+  const allSkills = values.all || ["all", "*"].includes(values.skills);
+  const skills = allSkills ? availableSkills : values.skills === undefined ? [] : selection("skills", availableSkills);
+  return {
+    harnesses, skills, scope,
+    projectDir: path.resolve(values["project-dir"] ?? process.cwd()),
+    dryRun: values["dry-run"],
+    instructions: values.all || values.instructions,
+    config: values.all || values.config,
+    appearance: harnesses.includes("antigravity") && (values.all || values.appearance),
+    interactive: !values.all && !values.instructions && !values.config && !values.appearance && !skills.length,
+  };
 }
 
 function printHelp() {
@@ -77,134 +85,82 @@ Without action flags, runs an interactive installer for Windows, Linux, and macO
 
 Options:
   --harness <list>       Comma-separated: codex,antigravity (default: both)
-  --skills <list|all>    Skills to install via npx skills
+  --skills <list|all>    Skills to install via the skills CLI
   --scope <mode>         Skill scope: global | project (default: global)
   --project-dir <path>   Target directory when --scope project (default: cwd)
   --instructions         Generate and install global AGENTS.md
   --config               Merge portable config patches (with .bak backups)
-  --appearance           Install and configure agy-powerline (Antigravity)
+  --appearance           Install agy-powerline and replace Antigravity's statusLine command
   --all                  Run instructions, config, appearance, and all skills
   --dry-run              Show planned changes without modifying files
   -h, --help             Show this help`);
 }
 
-function logResult(label, res) {
-  const bak = res.backupPath ? ` (backup: ${res.backupPath})` : "";
-  console.log(`[${res.status}] ${label}: ${res.targetPath}${bak}`);
+function read(file) {
+  return fs.readFileSync(file, "utf8");
 }
 
-function runCommand(cmd, args, { cwd = REPO_DIR, dryRun = false } = {}) {
-  // Only the Windows npx.cmd shim needs a shell. Quote its arguments for cmd.exe.
-  const shell = process.platform === "win32" && cmd === "npx";
-  const command = shell ? [cmd, ...args.map((arg) => `"${arg}"`)].join(" ") : cmd;
-  console.log(`$ ${shell ? command : [cmd, ...args].join(" ")}`);
-  if (dryRun) return 0;
-  const result = spawnSync(command, shell ? [] : args, {
-    cwd,
-    stdio: "inherit",
-    shell,
-  });
+function readJson(file) {
+  const data = JSON.parse(read(file));
+  if (!isTable(data)) throw new Error("Expected a JSON object in " + file);
+  return data;
+}
+
+function planFiles({ harnesses, instructions, config, appearance }) {
+  const files = [];
+  const source = (...parts) => path.join(REPO_DIR, ...parts);
+  const codex = harnesses.includes("codex");
+  const antigravity = harnesses.includes("antigravity");
+  if (instructions) {
+    const common = read(source("instructions", "common.md"));
+    for (const name of harnesses) {
+      const extra = read(source("instructions", name + ".md"));
+      const dest = path.join(name === "codex" ? CODEX_HOME : AGY_CONFIG, "AGENTS.md");
+      files.push([dest, renderInstructions(common, extra, name)]);
+    }
+  }
+
+  function planConfig(dest, merge) {
+    try {
+      files.push([dest, merge(dest)]);
+    } catch (error) {
+      throw new Error(dest + ": " + error.message);
+    }
+  }
+
+  function jsonPatch(file, patchName) {
+    planConfig(file, (dest) => {
+      const current = fs.existsSync(dest) ? readJson(dest) : {};
+      const changes = readJson(source("config", "antigravity", patchName));
+      return JSON.stringify(mergeSettings(current, changes), null, 2) + "\n";
+    });
+  }
+
+  if (config && codex) {
+    const changes = read(source("config", "codex", "config.toml"));
+    planConfig(path.join(CODEX_HOME, "config.toml"), (dest) =>
+      mergeTomlPatch(fs.existsSync(dest) ? read(dest) : "", changes));
+  }
+  if (config && antigravity) {
+    jsonPatch(AGY_SETTINGS, "settings.json");
+    jsonPatch(path.join(AGY_CONFIG, "config.json"), "config.json");
+  }
+  if (appearance) {
+    if (!config && fs.existsSync(AGY_SETTINGS)) readJson(AGY_SETTINGS);
+    jsonPatch(path.join(POWERLINE_HOME, "statusline.config.json"), "statusline.config.json");
+  }
+  for (const [dest] of files) {
+    if (fs.statSync(dest, { throwIfNoEntry: false })?.isDirectory()) throw new Error("Expected a file: " + dest);
+  }
+  return files;
+}
+
+function run(script, args, { dryRun, cwd = REPO_DIR }) {
+  console.log("$ node", script, ...args);
+  if (dryRun) return;
+  const result = spawnSync(process.execPath, [script, ...args], { cwd, stdio: "inherit" });
   if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(`Command failed (${result.status}): ${cmd} ${args.join(" ")}`);
-  }
-  return result.status;
-}
-
-function installInstructions(harnesses, { dryRun }) {
-  const common = fs.readFileSync(path.join(REPO_DIR, "instructions", "common.md"), "utf8");
-  const targets = {
-    codex: {
-      source: path.join(REPO_DIR, "instructions", "codex.md"),
-      dest: path.join(codexHome(), "AGENTS.md"),
-    },
-    antigravity: {
-      source: path.join(REPO_DIR, "instructions", "antigravity.md"),
-      dest: path.join(antigravityConfigDir(), "AGENTS.md"),
-    },
-  };
-
-  for (const harness of harnesses) {
-    const info = targets[harness];
-    const extra = fs.existsSync(info.source) ? fs.readFileSync(info.source, "utf8") : "";
-    const content = renderInstructions(common, extra, harness);
-    logResult(`${harness} AGENTS.md`, writeFileWithBackup(info.dest, content, { dryRun }));
-  }
-}
-
-function mergeJsonFile(patchPath, destPath, label, { dryRun }) {
-  const patch = JSON.parse(fs.readFileSync(patchPath, "utf8"));
-  let current = {};
-  if (fs.existsSync(destPath)) {
-    current = JSON.parse(fs.readFileSync(destPath, "utf8"));
-  }
-  const merged = `${JSON.stringify(deepMergeJson(current, patch), null, 2)}\n`;
-  logResult(label, writeFileWithBackup(destPath, merged, { dryRun }));
-}
-
-function installConfigs(harnesses, { dryRun }) {
-  if (harnesses.includes("codex")) {
-    const patchText = fs.readFileSync(path.join(REPO_DIR, "config", "codex", "config.toml"), "utf8");
-    const destPath = path.join(codexHome(), "config.toml");
-    const existingText = fs.existsSync(destPath) ? fs.readFileSync(destPath, "utf8") : "";
-    const merged = mergeTomlPatch(existingText, patchText);
-    logResult("codex config.toml", writeFileWithBackup(destPath, merged, { dryRun }));
-  }
-
-  if (harnesses.includes("antigravity")) {
-    mergeJsonFile(
-      path.join(REPO_DIR, "config", "antigravity", "settings.json"),
-      path.join(antigravityCliDir(), "settings.json"),
-      "antigravity settings.json",
-      { dryRun }
-    );
-    mergeJsonFile(
-      path.join(REPO_DIR, "config", "antigravity", "config.json"),
-      path.join(antigravityConfigDir(), "config.json"),
-      "antigravity config.json",
-      { dryRun }
-    );
-  }
-}
-
-function installAppearance({ dryRun }) {
-  runCommand("npx", ["--yes", "agy-powerline", "init"], { dryRun });
-  const src = path.join(REPO_DIR, "config", "antigravity", "statusline.config.json");
-  const dest = path.join(HOME_DIR, ".agy-powerline", "statusline.config.json");
-  const content = fs.readFileSync(src, "utf8");
-  logResult("agy-powerline statusline.config.json", writeFileWithBackup(dest, content, { dryRun }));
-}
-
-function detachLegacySkillsSymlink(targetDir, { dryRun }) {
-  if (!fs.lstatSync(targetDir, { throwIfNoEntry: false })?.isSymbolicLink()) return;
-  const resolved = path.resolve(path.dirname(targetDir), fs.readlinkSync(targetDir));
-  const root = path.dirname(resolved);
-  // The original installer may have linked a different checkout of this kit.
-  const isCurrent = path.relative(resolved, path.join(REPO_DIR, "skills")) === "";
-  const isLegacy = path.basename(resolved) === "skills" &&
-    fs.existsSync(path.join(root, "scripts", "install-custom-skills-and-instruction.ps1"));
-  if (!isCurrent && !isLegacy) return;
-
-  const backup = `${targetDir}.bak.${formatTimestamp()}`;
-  if (dryRun) {
-    console.log(`[would-detach] legacy directory symlink ${targetDir} -> ${backup}`);
-    return;
-  }
-  fs.renameSync(targetDir, backup);
-  console.log(`[detached] legacy directory symlink ${targetDir} -> ${backup}`);
-}
-
-function installSkills({ skills, harnesses, scope, projectDir, dryRun }) {
-  if (!skills || skills.length === 0) return;
-  if (scope === "global") {
-    detachLegacySkillsSymlink(path.join(HOME_DIR, ".agents", "skills"), { dryRun });
-  }
-  const args = ["--yes", "skills", "add", REPO_DIR];
-  for (const skill of skills) args.push("-s", skill);
-  for (const harness of harnesses) args.push("-a", harness);
-  args.push(scope === "global" ? "-g" : "-p", "-y");
-  const cwd = scope === "project" ? projectDir : REPO_DIR;
-  runCommand("npx", args, { cwd, dryRun });
+  if (result.status !== 0) throw new Error("Command failed (" + (result.signal || result.status) + "): " + script);
 }
 
 async function askYesNo(rl, prompt, defaultYes = true) {
@@ -237,13 +193,17 @@ async function runInteractive(opts, availableSkills) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     console.log("personal-agent-kit installer\n");
-    const hChoice = (await rl.question("Target harnesses: 1) codex  2) antigravity  3) both [3]: ")).trim() || "3";
-    const harnesses = hChoice === "1" ? ["codex"] : hChoice === "2" ? ["antigravity"] : ["codex", "antigravity"];
+    let harnesses = opts.harnesses;
+    if (harnesses === HARNESSES) {
+      const choice = (await rl.question("Target harnesses: 1) codex  2) antigravity  3) both [3]: ")).trim() || "3";
+      if (!["1", "2", "3"].includes(choice)) throw new Error("Invalid harness selection");
+      if (choice !== "3") harnesses = [HARNESSES[Number(choice) - 1]];
+    }
 
     const doInstructions = await askYesNo(rl, "Sync global AGENTS.md?", true);
     const doConfig = await askYesNo(rl, "Merge portable config patches?", true);
     const doAppearance = harnesses.includes("antigravity")
-      ? await askYesNo(rl, "Install & configure agy-powerline statusline?", true)
+      ? await askYesNo(rl, "Install agy-powerline and replace the statusLine command?", true)
       : false;
 
     console.log("\nAvailable skills:");
@@ -255,6 +215,7 @@ async function runInteractive(opts, availableSkills) {
     let projectDir = process.cwd();
     if (skills.length > 0) {
       const scopeChoice = (await rl.question("Skill scope: 1) global  2) project directory [1]: ")).trim() || "1";
+      if (!["1", "2"].includes(scopeChoice)) throw new Error("Invalid scope selection");
       if (scopeChoice === "2") {
         scope = "project";
         const dirInput = (await rl.question(`Project directory [${projectDir}]: `)).trim();
@@ -268,71 +229,35 @@ async function runInteractive(opts, availableSkills) {
         ? await askYesNo(rl, "Configure notify topic URL now?", false)
         : false;
 
-    rl.close();
-
-    if (doInstructions) installInstructions(harnesses, opts);
-    if (doConfig) installConfigs(harnesses, opts);
-    if (doAppearance) installAppearance(opts);
-    if (skills.length > 0) installSkills({ skills, harnesses, scope, projectDir, dryRun: opts.dryRun });
-    if (configureNotify) {
-      runCommand(process.execPath, [path.join(REPO_DIR, "skills", "notify", "scripts", "configure.mjs")], {
-        dryRun: opts.dryRun,
-      });
-    }
+    return {
+      ...opts, harnesses, skills, scope, projectDir, configureNotify,
+      instructions: doInstructions, config: doConfig, appearance: doAppearance,
+    };
   } finally {
     rl.close();
   }
 }
 
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  if (opts.help) {
-    printHelp();
-    return;
-  }
-
   const availableSkills = discoverSkills();
-  const hasAction = opts.all || opts.instructions || opts.config || opts.appearance || opts.skills !== null;
+  let opts = parseOptions(availableSkills);
+  if (opts.help) return printHelp();
+  if (opts.interactive) opts = await runInteractive(opts, availableSkills);
 
-  if (!hasAction) {
-    await runInteractive(opts, availableSkills);
-    return;
+  const files = planFiles(opts);
+  const installSkills = opts.skills.length ? prepareSkillInstall(REPO_DIR, opts) : null;
+  let powerline;
+  if (opts.appearance) {
+    const pkg = fileURLToPath(import.meta.resolve("agy-powerline/package.json"));
+    powerline = path.resolve(path.dirname(pkg), readJson(pkg).bin["agy-powerline"]);
   }
-
-  const harnesses = opts.harnesses?.length ? opts.harnesses : ["codex", "antigravity"];
-  for (const h of harnesses) {
-    if (h !== "codex" && h !== "antigravity") {
-      throw new Error(`Unsupported harness: ${h} (expected codex or antigravity)`);
-    }
-  }
-
-  const selectedSkills = opts.all
-    ? availableSkills
-    : opts.skills?.includes("all") || opts.skills?.includes("*")
-      ? availableSkills
-      : opts.skills || [];
-
-  for (const s of selectedSkills) {
-    if (!availableSkills.includes(s)) {
-      throw new Error(`Unknown skill: ${s}. Available: ${availableSkills.join(", ")}`);
-    }
-  }
-
-  if (opts.all || opts.instructions) installInstructions(harnesses, opts);
-  if (opts.all || opts.config) installConfigs(harnesses, opts);
-  if ((opts.all || opts.appearance) && harnesses.includes("antigravity")) installAppearance(opts);
-  if (selectedSkills.length > 0) {
-    installSkills({
-      skills: selectedSkills,
-      harnesses,
-      scope: opts.scope,
-      projectDir: opts.projectDir,
-      dryRun: opts.dryRun,
-    });
-  }
+  for (const [dest, content] of files) writeFileWithBackup(dest, content, opts.dryRun);
+  if (powerline) run(powerline, ["init", "--yes"], opts);
+  installSkills?.(run);
+  if (opts.configureNotify) run(path.join(REPO_DIR, "skills", "notify", "scripts", "configure.mjs"), [], opts);
 }
 
 main().catch((err) => {
   console.error(err.message);
-  process.exit(1);
+  process.exitCode = 1;
 });

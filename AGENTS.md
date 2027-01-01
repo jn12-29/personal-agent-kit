@@ -14,7 +14,7 @@ Project-specific instructions for maintaining this repository.
 - `instructions/`: Layered global instruction sources (`common.md`, `codex.md`, `antigravity.md`). `scripts/install.mjs` renders `common.md + <harness>.md` into each harness's global `AGENTS.md`.
 - `skills/`: Standard `npx skills`-compatible skill directories (`skills/<name>/SKILL.md` plus optional `references/`, `refs/`, `scripts/`). Each skill must be self-contained and must not depend on symlinks back to this repository.
 - `config/`: Portable merge/upsert patches only (`config/codex/config.toml`, `config/antigravity/settings.json`, `config/antigravity/config.json`, `config/antigravity/statusline.config.json`). Never store secrets, model providers, trusted project lists, or machine-local hooks here.
-- `scripts/`: Cross-platform zero-dependency Node.js installer (`install.mjs` and `lib/config-merge.mjs`).
+- `scripts/`: Cross-platform Node.js installer (`install.mjs`, `lib/config-merge.mjs`, and `lib/skills.mjs`). Install locked dependencies with `npm ci`.
 
 ## Maintenance Rules
 

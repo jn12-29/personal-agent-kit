@@ -1,0 +1,15 @@
+{
+  "name": "personal-agent-kit",
+  "private": true,
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@decimalturn/toml-patch": "3.3.7",
+    "agy-powerline": "3.2.0",
+    "skills": "1.13.1"
+  }
+}
