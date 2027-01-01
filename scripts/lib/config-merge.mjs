@@ -38,16 +38,36 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+// Keep multiline values together without reformatting unrelated settings.
+function* tomlStatements(text) {
+  const source = text.replace(/\r\n/g, "\n");
+  const tokens = /"""(?:\\[\s\S]|(?!""")[^\\])*"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|[\[\]\n]/g;
+  let depth = 0;
+  let start = 0;
+  for (const match of source.matchAll(tokens)) {
+    const [token] = match;
+    if (token === "[") depth++;
+    if (token === "]") depth--;
+    if (token === "\n" && depth === 0) {
+      yield source.slice(start, match.index);
+      start = match.index + 1;
+    }
+  }
+  if (start < source.length) yield source.slice(start);
+}
+
+const tableHeader = /^\[(.+?)\]\s*(?:#.*)?$/;
+
 export function parseTomlPatch(patchText) {
   const root = new Map();
   const sections = new Map();
   let current = root;
 
-  for (const rawLine of patchText.replace(/\r\n/g, "\n").split("\n")) {
+  for (const rawLine of tomlStatements(patchText)) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
 
-    const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
+    const sectionMatch = trimmed.match(tableHeader);
     if (sectionMatch) {
       const name = sectionMatch[1].trim();
       if (!sections.has(name)) sections.set(name, new Map());
@@ -66,13 +86,9 @@ export function parseTomlPatch(patchText) {
 
 export function mergeTomlPatch(existingText, patchText) {
   const { root, sections } = parseTomlPatch(patchText);
-  const normalized = existingText.replace(/\r\n/g, "\n");
-  if (!normalized.trim()) {
+  if (!existingText.trim()) {
     return `${patchText.replace(/\r\n/g, "\n").trimEnd()}\n`;
   }
-
-  const lines = normalized.split("\n");
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
 
   const out = [];
   const appliedRoot = new Set();
@@ -92,9 +108,9 @@ export function mergeTomlPatch(existingText, patchText) {
     for (const [k] of missing) applied?.add(k);
   };
 
-  for (const line of lines) {
+  for (const line of tomlStatements(existingText)) {
     const trimmed = line.trim();
-    const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
+    const sectionMatch = trimmed.match(tableHeader);
     if (sectionMatch) {
       flushPending(currentSection);
       currentSection = sectionMatch[1].trim();

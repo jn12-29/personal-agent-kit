@@ -94,12 +94,15 @@ function logResult(label, res) {
 }
 
 function runCommand(cmd, args, { cwd = REPO_DIR, dryRun = false } = {}) {
-  console.log(`$ ${cmd} ${args.join(" ")}`);
+  // Only the Windows npx.cmd shim needs a shell. Quote its arguments for cmd.exe.
+  const shell = process.platform === "win32" && cmd === "npx";
+  const command = shell ? [cmd, ...args.map((arg) => `"${arg}"`)].join(" ") : cmd;
+  console.log(`$ ${shell ? command : [cmd, ...args].join(" ")}`);
   if (dryRun) return 0;
-  const result = spawnSync(cmd, args, {
+  const result = spawnSync(command, shell ? [] : args, {
     cwd,
     stdio: "inherit",
-    shell: process.platform === "win32",
+    shell,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -173,21 +176,22 @@ function installAppearance({ dryRun }) {
 }
 
 function detachLegacySkillsSymlink(targetDir, { dryRun }) {
-  try {
-    const stat = fs.lstatSync(targetDir);
-    if (!stat.isSymbolicLink()) return;
-    const resolved = path.resolve(path.dirname(targetDir), fs.readlinkSync(targetDir));
-    if (resolved !== path.join(REPO_DIR, "skills")) return;
-    const backup = `${targetDir}.bak.${formatTimestamp()}`;
-    if (dryRun) {
-      console.log(`[would-detach] legacy directory symlink ${targetDir} -> ${backup}`);
-      return;
-    }
-    fs.renameSync(targetDir, backup);
-    console.log(`[detached] legacy directory symlink ${targetDir} -> ${backup}`);
-  } catch {
-    // Target does not exist yet.
+  if (!fs.lstatSync(targetDir, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+  const resolved = path.resolve(path.dirname(targetDir), fs.readlinkSync(targetDir));
+  const root = path.dirname(resolved);
+  // The original installer may have linked a different checkout of this kit.
+  const isCurrent = path.relative(resolved, path.join(REPO_DIR, "skills")) === "";
+  const isLegacy = path.basename(resolved) === "skills" &&
+    fs.existsSync(path.join(root, "scripts", "install-custom-skills-and-instruction.ps1"));
+  if (!isCurrent && !isLegacy) return;
+
+  const backup = `${targetDir}.bak.${formatTimestamp()}`;
+  if (dryRun) {
+    console.log(`[would-detach] legacy directory symlink ${targetDir} -> ${backup}`);
+    return;
   }
+  fs.renameSync(targetDir, backup);
+  console.log(`[detached] legacy directory symlink ${targetDir} -> ${backup}`);
 }
 
 function installSkills({ skills, harnesses, scope, projectDir, dryRun }) {
