@@ -5,6 +5,8 @@ description: Use when the user requests a persistent task workspace or when task
 
 # Work With Files
 
+`.work/` provides a persistent, Git-versioned workbench for a task outside the host project's tree and Git history. It exists so task state, reasoning, evidence, temporary helpers, and isolated side deliverables can persist across sessions and harnesses without polluting the host root. It is **not** a code sandbox or Git worktree for the host project, and it does not replace the host root as the home of the project itself.
+
 ## Terms
 
 Within this skill, the following terms have these meanings:
@@ -14,8 +16,16 @@ Within this skill, the following terms have these meanings:
 - **`.work` container**: `<host-root>/.work/`. It contains task workspaces and is not itself a Git repository.
 - **Task workspace**: one direct child of the `.work` container, associated with one user goal and initialized as an independent Git repository.
 - **Control files**: `goal.md`, `approach.md`, and `run-log.md` at the root of a task workspace.
-- **Workspace artifact**: any file stored in a task workspace as part of the work, including control files, supporting files, generated results, and final deliverables.
+- **Workspace artifact**: any file stored in a task workspace as part of the work, including control files, supporting files, intermediate results, and any final deliverables intentionally kept in the task workspace.
 - **Final deliverable**: an output the user asked to receive or use.
+
+## Host Root vs. Task Workspace
+
+Decide deliverable placement at the start of the task and record it in `goal.md`:
+
+- **Host project work** (modifying an existing host project, or creating a new project/deliverable in an empty host root): build project files and final deliverables directly in the host root. Keep only control files, evidence, intermediate results, and task-local helper scripts in the task workspace; do not copy the host project into `.work/`.
+- **Isolated / derived tasks** (work based on the host root whose output does not belong in the host project, such as making a presentation/PPT, standalone audit, or research brief from an existing repository): keep working files and outputs inside the task workspace so the host root stays clean, unless the user specifies another output path.
+- **Ambiguous placement**: clarify with the user whether final deliverables belong in the host root, inside the task workspace, or at another path before creating them.
 
 ## Activation
 
@@ -23,7 +33,7 @@ If the skill is invoked for work that does not require persistent task state, co
 
 ## Initialize the `.work` Container
 
-Derive the host root from the agent session's working directory. Use `<host-root>/.work/` if it exists. If absent, ensure `/.work/` is ignored by the host repository when one exists, then create the container. Do not initialize the container as a Git repository.
+Derive the host root from the agent session's working directory. Use `<host-root>/.work/` if it exists. If absent, ensure `/.work/` is ignored by the host repository when one exists (and add it if a host repository is initialized later), then create the container. Do not initialize the container as a Git repository.
 
 ## Reuse or Initialize Task Workspace
 
